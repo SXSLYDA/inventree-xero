@@ -41,7 +41,7 @@ def redirect_uri(request, plugin):
     base = (plugin.get_setting('BASE_URL') or '').strip().rstrip('/')
     if not base:
         base = request.build_absolute_uri('/').rstrip('/')
-    return f'{base}{plugin.base_url}oauth/callback/'
+    return f"{base}/{plugin.base_url.strip('/')}/oauth/callback/"  # base_url may lack its leading slash (InvenTree 1.7)
 
 
 def connection_info(plugin, request=None):
@@ -63,7 +63,7 @@ def connection_info(plugin, request=None):
         'scheduled': bool(plugin.get_setting('ENABLE_SCHEDULED')),
         'interval_minutes': plugin.get_setting('SYNC_INTERVAL_MINUTES'),
         'redirect_uri': redirect_uri(request, plugin) if request else '',
-        'connect_url': f'{plugin.base_url}oauth/connect/',
+        'connect_url': f"/{plugin.base_url.strip('/')}/oauth/connect/",
         'po_direction': plugin.get_setting('PO_SYNC_DIRECTION'),
         'so_direction': plugin.get_setting('SO_SYNC_DIRECTION'),
         'so_document': plugin.get_setting('SO_XERO_DOCUMENT'),
