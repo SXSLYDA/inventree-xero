@@ -571,6 +571,23 @@ class XeroSync:
             line['ItemCode'] = code
         return line
 
+    def _item_account(self, account, code, kind):
+        """Post an item line to that Xero item's own account.
+
+        Sales lines use the item's sales account; purchase lines use the inventory asset
+        account for tracked items, else the item's purchase account. Falls back to the
+        plugin setting when the item has none (or the line has no item code)."""
+        item = self.items.codes.get(code) if code else None
+        if not item:
+            return account
+        if kind == 'sales':
+            acct = (item.get('SalesDetails') or {}).get('AccountCode')
+        elif item.get('IsTrackedAsInventory'):
+            acct = item.get('InventoryAssetAccountCode')
+        else:
+            acct = (item.get('PurchaseDetails') or {}).get('AccountCode')
+        return {**account, 'AccountCode': acct} if acct else account
+
     def _po_line_description(self, li):
         sp = li.part
         part = sp.part if sp else None
@@ -620,7 +637,7 @@ class XeroSync:
             sp = li.part
             code = self.items.code_for(sp.part if sp else None, sp)
             lines.append(self._line(self._po_line_description(li), quantity, money_amount(li.purchase_price),
-                                    li.discount, account, code))
+                                    li.discount, self._item_account(account, code, 'purchase'), code))
         return lines
 
     def plan_purchase_order(self, po):
@@ -794,7 +811,7 @@ class XeroSync:
             sp = li.part
             code = self.items.code_for(sp.part if sp else None, sp)
             lines.append(self._line(self._po_line_description(li), quantity, money_amount(li.purchase_price),
-                                    li.discount, account, code))
+                                    li.discount, self._item_account(account, code, 'purchase'), code))
         for extra in inv.get('extra') or []:
             if as_float(extra.get('amount')):
                 lines.append(self._line(extra.get('description') or 'Fee', 1, as_float(extra.get('amount')), 0, account))
@@ -980,8 +997,9 @@ class XeroSync:
                     bits.append(part.description)
             if li.reference:
                 bits.append(f'Ref {li.reference}')
+            code = self.items.code_for(part)
             lines.append(self._line(' - '.join(bits), li.quantity, money_amount(li.sale_price),
-                                    li.discount, account, self.items.code_for(part)))
+                                    li.discount, self._item_account(account, code, 'sales'), code))
         return lines + self._extra_lines(so, account)
 
     def so_should_authorise(self, status_name):
